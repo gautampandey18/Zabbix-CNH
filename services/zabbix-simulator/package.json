@@ -1,0 +1,22 @@
+{
+  "name": "@zabbix-cnh/zabbix-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local stand-in for Zabbix: streams connector-format events to Kafka and serves a subset of the Zabbix JSON-RPC API",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "start": "node dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.js --external:kafkajs --external:pg --external:jose",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests",
+    "test:coverage": "jest --coverage --passWithNoTests"
+  },
+  "dependencies": {
+    "@zabbix-cnh/contracts": "*",
+    "@zabbix-cnh/server-common": "*",
+    "jose": "^5.9.6",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.13.1"
+  }
+}

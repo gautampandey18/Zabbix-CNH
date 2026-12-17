@@ -1,0 +1,73 @@
+# One deployment stage. Approvals/checks are configured on the Azure DevOps environment "zabbix-cnh-<env>":
+#   dev: none · qa: QA lead · uat: QA lead + CNH business owner · prod: CNH change approval (CAB) + business hours check
+parameters:
+  - name: env
+    type: string
+  - name: dependsOn
+    type: string
+
+stages:
+  - stage: deploy_${{ parameters.env }}
+    displayName: Deploy ${{ upper(parameters.env) }}
+    dependsOn: ${{ parameters.dependsOn }}
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: zabbix-cnh-${{ parameters.env }} # resourceGroup, POSTGRES_ADMIN_PASSWORD, SWA_DEPLOYMENT_TOKEN, VITE_* values, uiUrl
+    jobs:
+      - deployment: deploy
+        environment: zabbix-cnh-${{ parameters.env }}
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: AzureCLI@2
+                  displayName: Infrastructure (Bicep)
+                  env: { POSTGRES_ADMIN_PASSWORD: $(POSTGRES_ADMIN_PASSWORD) }
+                  inputs:
+                    azureSubscription: $(azureSubscription)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az deployment group create -g $(resourceGroup) \
+                        -f infra/azure/main.bicep -p infra/azure/parameters/${{ parameters.env }}.bicepparam \
+                        -p imageTag=$(TAG) --only-show-errors
+
+                - task: AzureCLI@2
+                  displayName: Database migration
+                  inputs:
+                    azureSubscription: $(azureSubscription)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      URL=$(az keyvault secret show --vault-name $(keyVaultName) -n database-url --query value -o tsv)
+                      psql "$URL" -v ON_ERROR_STOP=1 -f database/schema/001_schema.sql
+                      # mock-data/database/seed_dev.sql is applied in DEV only
+                      if [ "${{ parameters.env }}" = "dev" ]; then psql "$URL" -f mock-data/database/seed_dev.sql; fi
+
+                - script: |
+                    npm ci -w @zabbix-cnh/ui -w @zabbix-cnh/contracts --include-workspace-root
+                    cd UI && npx vite build --mode production
+                  displayName: Build UI (VITE_* from variable group)
+                  env:
+                    VITE_AUTH_MODE: oidc
+                    VITE_OIDC_AUTHORITY: $(VITE_OIDC_AUTHORITY)
+                    VITE_OIDC_CLIENT_ID: $(VITE_OIDC_CLIENT_ID)
+                    VITE_OIDC_SCOPE: $(VITE_OIDC_SCOPE)
+                    VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+                    VITE_WS_URL: $(VITE_WS_URL)
+                    VITE_APP_NAME: Zabbix-CNH ${{ upper(parameters.env) }}
+
+                - task: AzureStaticWebApp@0
+                  displayName: Deploy UI
+                  inputs:
+                    skip_app_build: true
+                    app_location: UI/dist
+                    azure_static_web_apps_api_token: $(SWA_DEPLOYMENT_TOKEN)
+
+                - script: |
+                    curl -fsS --retry 10 --retry-delay 15 $(apiUrl)/api/healthz
+                    curl -fsS -o /dev/null $(uiUrl)
+                  displayName: Smoke test

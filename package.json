@@ -1,0 +1,57 @@
+{
+  "name": "zabbix-cnh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zabbix-CNH \u2013 AIOps platform for CNH Zabbix support: UI, API, AIOps engine, WebSocket gateway (Zabbix \u2192 Kafka \u2192 AIOps \u2192 WebSocket)",
+  "workspaces": [
+    "packages/*",
+    "UI",
+    "API",
+    "services/*"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n stack,ui -c magenta,green \"npm:dev:stack\" \"npm:dev:ui\"",
+    "dev:stack": "npm run dev -w @zabbix-cnh/local-stack",
+    "dev:reset": "npm run reset -w @zabbix-cnh/local-stack",
+    "dev:ui": "npm run dev:stack -w @zabbix-cnh/ui",
+    "dev:mock": "npm run dev:mock -w @zabbix-cnh/ui",
+    "dev:services": "concurrently -k -n sim,engine,gw,api,ui -c gray,magenta,cyan,yellow,green \"npm:svc:sim\" \"npm:svc:engine\" \"npm:svc:gateway\" \"npm:svc:api\" \"npm:dev:ui\"",
+    "svc:sim": "npm run dev -w @zabbix-cnh/zabbix-simulator",
+    "svc:engine": "npm run dev -w @zabbix-cnh/aiops-engine",
+    "svc:gateway": "npm run dev -w @zabbix-cnh/ws-gateway",
+    "svc:api": "npm run dev -w @zabbix-cnh/api",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.9.0",
+    "concurrently": "^9.1.0",
+    "esbuild": "^0.24.0",
+    "eslint": "^9.15.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-import": "^2.31.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react": "^7.37.2",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "globals": "^15.12.0",
+    "jest": "^29.7.0",
+    "jest-junit": "^16.0.0",
+    "prettier": "^3.3.3",
+    "ts-jest": "^29.2.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.15.0"
+  }
+}

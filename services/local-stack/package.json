@@ -1,0 +1,22 @@
+{
+  "name": "@zabbix-cnh/local-stack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the whole platform locally WITHOUT Docker: embedded PostgreSQL (PGlite), in-process event bus instead of Kafka, Zabbix simulator, AIOps engine, WebSocket gateway and the Next.js API in one Node process",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "reset": "tsx src/index.ts --reset",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests",
+    "test:coverage": "jest --coverage --passWithNoTests"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@zabbix-cnh/contracts": "*",
+    "@zabbix-cnh/server-common": "*",
+    "next": "^15.0.3",
+    "@zabbix-cnh/aiops-core": "*",
+    "ws": "^8.18.0"
+  }
+}

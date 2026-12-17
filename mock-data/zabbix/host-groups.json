@@ -1,0 +1,10 @@
+[
+  { "group": "AGRI/ERP", "tenantId": "cnh-agri", "service": "ERP", "hostPrefixes": ["erp-db", "erp-app"] },
+  { "group": "AGRI/MES", "tenantId": "cnh-agri", "service": "MES", "hostPrefixes": ["mes-app", "mes-db"] },
+  { "group": "AGRI/Network", "tenantId": "cnh-agri", "service": "Network", "hostPrefixes": ["network"] },
+  { "group": "AGRI/Telematics", "tenantId": "cnh-agri", "service": "Telematics", "hostPrefixes": ["telematics"] },
+  { "group": "CONS/ERP", "tenantId": "cnh-cons", "service": "ERP", "hostPrefixes": ["cons-erp"] },
+  { "group": "CONS/Network", "tenantId": "cnh-cons", "service": "Network", "hostPrefixes": ["cons-net"] },
+  { "group": "DEALER/Portal", "tenantId": "cnh-dealer", "service": "Dealer Portal", "hostPrefixes": ["dealer-portal"] },
+  { "group": "DEALER/Network", "tenantId": "cnh-dealer", "service": "Network", "hostPrefixes": ["dealer-net"] }
+]

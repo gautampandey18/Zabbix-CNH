@@ -1,0 +1,71 @@
+# Zabbix-CNH CI/CD – build once, promote the same images through DEV → QA → UAT → PROD.
+# Process and approvals: docs/07-deployment/AZURE_DEPLOYMENT.md
+trigger:
+  branches: { include: [main, release/*] }
+pr:
+  branches: { include: [main, develop] }
+
+variables:
+  - name: TAG
+    value: $(Build.BuildId)
+  - group: zabbix-cnh-shared # azureSubscription, acrName
+
+stages:
+  # ---------------------------------------------------------------- CI
+  - stage: CI
+    displayName: Lint, test, build
+    jobs:
+      - job: verify
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: '20.x' }
+          - script: npm ci
+            displayName: Install workspaces
+          - script: npm run format:check && npm run lint
+            displayName: Prettier + ESLint
+          - script: npm run typecheck
+            displayName: Type-check
+          - script: npm run test:coverage
+            displayName: Unit tests with coverage (UI, API, packages, services)
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs: { testResultsFiles: '**/coverage/junit.xml', mergeTestResults: true }
+          - task: PublishCodeCoverageResults@2
+            condition: succeededOrFailed()
+            inputs: { summaryFileLocation: '**/coverage/cobertura-coverage.xml' }
+          - script: az bicep build -f infra/azure/main.bicep
+            displayName: Validate Bicep
+
+      - job: images
+        dependsOn: verify
+        condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: AzureCLI@2
+            displayName: Build & push images
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -e
+                az acr login -n $(acrName)
+                R=$(acrName).azurecr.io
+                docker build -f infra/azure/containers/api.Dockerfile -t $R/zabbix-cnh-api:$(TAG) .
+                for s in aiops-engine ws-gateway; do
+                  docker build -f infra/azure/containers/node-service.Dockerfile --build-arg SERVICE=services/$s -t $R/zabbix-cnh-$s:$(TAG) .
+                done
+                docker push --all-tags $R/zabbix-cnh-api
+                docker push --all-tags $R/zabbix-cnh-aiops-engine
+                docker push --all-tags $R/zabbix-cnh-ws-gateway
+
+  # ---------------------------------------------------------------- CD (template per environment)
+  - template: infra/azure/pipelines/deploy-environment.yml
+    parameters: { env: dev, dependsOn: CI }
+  - template: infra/azure/pipelines/deploy-environment.yml
+    parameters: { env: qa, dependsOn: deploy_dev }
+  - template: infra/azure/pipelines/deploy-environment.yml
+    parameters: { env: uat, dependsOn: deploy_qa }
+  - template: infra/azure/pipelines/deploy-environment.yml
+    parameters: { env: prod, dependsOn: deploy_uat }

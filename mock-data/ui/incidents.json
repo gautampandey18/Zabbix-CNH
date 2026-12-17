@@ -1,0 +1,92 @@
+[
+  {
+    "id": "INC-1042",
+    "tenantId": "cnh-agri",
+    "title": "ERP database latency impacting order entry",
+    "severity": 5,
+    "status": "investigating",
+    "createdMinutesAgo": 95,
+    "assignee": "R. Sharma",
+    "affectedServices": ["ERP", "Dealer Portal"],
+    "correlatedProblemCount": 7,
+    "activeProblemCount": 3,
+    "correlationScore": 0.91,
+    "timeline": [
+      {
+        "minutesAgo": 95,
+        "kind": "problem",
+        "text": "First correlated problem detected",
+        "author": "Correlation engine"
+      },
+      {
+        "minutesAgo": 85,
+        "kind": "rca",
+        "text": "Root-cause analysis generated (3 hypotheses)",
+        "author": "AIOps model"
+      },
+      { "minutesAgo": 73, "kind": "status", "text": "Status changed Open → Investigating", "author": "R. Sharma" },
+      {
+        "minutesAgo": 30,
+        "kind": "comment",
+        "text": "DBA team engaged, checking blocking sessions",
+        "author": "NOC team"
+      }
+    ]
+  },
+  {
+    "id": "INC-1041",
+    "tenantId": "cnh-agri",
+    "title": "Packet loss on plant WAN link",
+    "severity": 4,
+    "status": "open",
+    "createdMinutesAgo": 40,
+    "affectedServices": ["Network", "MES"],
+    "correlatedProblemCount": 4,
+    "activeProblemCount": 2,
+    "correlationScore": 0.78,
+    "timeline": [
+      {
+        "minutesAgo": 40,
+        "kind": "problem",
+        "text": "First correlated problem detected",
+        "author": "Correlation engine"
+      }
+    ]
+  },
+  {
+    "id": "INC-1037",
+    "tenantId": "cnh-agri",
+    "title": "Telematics ingest backlog",
+    "severity": 3,
+    "status": "mitigated",
+    "createdMinutesAgo": 400,
+    "assignee": "A. Verma",
+    "affectedServices": ["Telematics"],
+    "correlatedProblemCount": 3,
+    "activeProblemCount": 0,
+    "correlationScore": 0.64,
+    "timeline": [
+      { "minutesAgo": 60, "kind": "status", "text": "Status changed Investigating → Mitigated", "author": "A. Verma" }
+    ]
+  },
+  {
+    "id": "INC-2007",
+    "tenantId": "cnh-cons",
+    "title": "Construction ERP batch jobs failing",
+    "severity": 4,
+    "status": "open",
+    "createdMinutesAgo": 25,
+    "affectedServices": ["ERP"],
+    "correlatedProblemCount": 2,
+    "activeProblemCount": 2,
+    "correlationScore": 0.7,
+    "timeline": [
+      {
+        "minutesAgo": 25,
+        "kind": "problem",
+        "text": "First correlated problem detected",
+        "author": "Correlation engine"
+      }
+    ]
+  }
+]

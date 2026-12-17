@@ -1,0 +1,12 @@
+{
+  "id": "dev-user",
+  "name": "Dev User",
+  "email": "dev.user@example.com",
+  "defaultTenantId": "cnh-agri",
+  "tenants": [
+    { "id": "cnh-agri", "name": "Agriculture Plants", "roles": ["engineer"] },
+    { "id": "cnh-cons", "name": "Construction IT", "roles": ["viewer"] },
+    { "id": "cnh-dealer", "name": "Dealer Network", "roles": ["operator"] }
+  ],
+  "assignees": ["R. Sharma", "A. Verma", "NOC team"]
+}

@@ -1,0 +1,46 @@
+{
+  "modelVersion": "heuristic-rca-0.1",
+  "candidates": [
+    {
+      "id": "c1",
+      "entity": "erp-db-01 (ERP)",
+      "entityKind": "host",
+      "confidence": 0.62,
+      "hypothesis": "MSSQL: Too many deadlocks on erp-db-01 started the cascade",
+      "evidence": [
+        "Raised the first alert of this incident",
+        "3 problems on this host; most severe: MSSQL: Too many deadlocks",
+        "2 other hosts alerted afterwards"
+      ],
+      "suggestedActions": [
+        "Check blocking sessions and long-running queries",
+        "Review scheduled DB maintenance jobs (index rebuild, backups)",
+        "Kill the head blocker after DBA review"
+      ]
+    },
+    {
+      "id": "c2",
+      "entity": "erp-app-02 (ERP)",
+      "entityKind": "host",
+      "confidence": 0.27,
+      "hypothesis": "HTTP check: response time > 3s on erp-app-02 contributed to the incident",
+      "evidence": [
+        "First alert 4 min after the incident started",
+        "1 problem on this host; most severe: HTTP check: response time > 3s"
+      ],
+      "suggestedActions": [
+        "Check upstream dependencies (DB, cache) for the slow endpoint",
+        "Scale out the web tier if saturated"
+      ]
+    },
+    {
+      "id": "c3",
+      "entity": "network-01 (Network)",
+      "entityKind": "network",
+      "confidence": 0.11,
+      "hypothesis": "ICMP ping loss > 20% on network-01 contributed to the incident",
+      "evidence": ["First alert 9 min after the incident started"],
+      "suggestedActions": ["Check network path, switch port and firewall changes"]
+    }
+  ]
+}

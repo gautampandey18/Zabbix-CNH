@@ -1,0 +1,635 @@
+openapi: 3.0.3
+info:
+  title: Zabbix-CNH API
+  version: 1.0.0
+  description: |
+    REST API of the Zabbix-CNH portal (Next.js, port 6200 locally).
+    Every call needs `Authorization: Bearer <Entra ID access token>`; every call except `/me` and `/healthz`
+    needs `X-Tenant-Id`. Permissions per endpoint are listed in `x-permission`.
+servers:
+  - url: http://localhost:6200/api
+    description: Local
+  - url: https://{host}/api
+    variables: { host: { default: zabbix-cnh-dev.example.com } }
+security: [{ bearerAuth: [] }]
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Tenant: { name: X-Tenant-Id, in: header, required: true, schema: { type: string }, example: cnh-agri }
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    From:
+      {
+        name: from,
+        in: query,
+        schema: { type: string, format: date-time },
+        description: Start of range (max 7 days back; default 24 h),
+      }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        fieldErrors: { type: object, additionalProperties: { type: string } }
+    Severity:
+      {
+        type: integer,
+        minimum: 0,
+        maximum: 5,
+        description: '0 Not classified · 1 Information · 2 Warning · 3 Average · 4 High · 5 Disaster',
+      }
+    Role: { type: string, enum: [viewer, operator, engineer, tenant_admin, platform_admin] }
+    Tenant:
+      type: object
+      properties:
+        {
+          id: { type: string },
+          name: { type: string },
+          roles: { type: array, items: { $ref: '#/components/schemas/Role' } },
+        }
+    CurrentUser:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        defaultTenantId: { type: string }
+        tenants: { type: array, items: { $ref: '#/components/schemas/Tenant' } }
+    Host:
+      type: object
+      properties:
+        id: { type: string, description: Zabbix technical host name }
+        name: { type: string }
+        ip: { type: string }
+        group: { type: string }
+        status: { type: string, enum: [up, down, unknown, maintenance] }
+        activeProblems: { type: integer }
+        cpuPct: { type: number }
+        memPct: { type: number }
+        lastSeen: { type: string, format: date-time }
+    MetricSeries:
+      type: object
+      properties:
+        itemKey: { type: string }
+        label: { type: string }
+        unit: { type: string }
+        points:
+          { type: array, items: { type: array, items: {}, minItems: 2, maxItems: 2 }, description: '[isoTime, value]' }
+    MonitoringSummary:
+      type: object
+      properties:
+        hostsTotal: { type: integer }
+        hostsDown: { type: integer }
+        activeProblems: { type: integer }
+        availabilityPct: { type: number }
+        problemsBySeverity: { type: object, additionalProperties: { type: integer } }
+        availabilityTrend: { type: array, items: { type: array, items: {} } }
+    Problem:
+      type: object
+      properties:
+        id: { type: string, description: Zabbix event id }
+        hostId: { type: string }
+        hostName: { type: string }
+        name: { type: string }
+        severity: { $ref: '#/components/schemas/Severity' }
+        startedAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time }
+        acknowledged: { type: boolean }
+        service: { type: string }
+        incidentId: { type: string }
+        tags: { type: object, additionalProperties: { type: string } }
+    IncidentStatus: { type: string, enum: [open, investigating, mitigated, resolved] }
+    Incident:
+      type: object
+      properties:
+        id: { type: string, example: INC-1042 }
+        tenantId: { type: string }
+        title: { type: string }
+        severity: { $ref: '#/components/schemas/Severity' }
+        status: { $ref: '#/components/schemas/IncidentStatus' }
+        assignee: { type: string }
+        affectedServices: { type: array, items: { type: string } }
+        correlatedProblemCount: { type: integer }
+        activeProblemCount: { type: integer }
+        correlationScore: { type: number, minimum: 0, maximum: 1 }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time }
+    TimelineEvent:
+      type: object
+      properties:
+        at: { type: string, format: date-time }
+        kind: { type: string, enum: [problem, status, comment, rca] }
+        text: { type: string }
+        author: { type: string }
+    IncidentDetail:
+      allOf:
+        - $ref: '#/components/schemas/Incident'
+        - type: object
+          properties:
+            summary: { type: string }
+            problems: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+            timeline: { type: array, items: { $ref: '#/components/schemas/TimelineEvent' } }
+            rootCauseId: { type: string }
+            resolutionNote: { type: string }
+            assignees: { type: array, items: { type: string }, description: Only for roles with incidents:assign }
+    IncidentPatch:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, description: Current version; 409 if stale }
+        status: { $ref: '#/components/schemas/IncidentStatus' }
+        assignee: { type: string, description: Empty string = unassign }
+        rootCauseId: { type: string, description: 'Required when status=resolved (candidate id or "other")' }
+        resolutionNote: { type: string, minLength: 20, maxLength: 2000 }
+        acceptActiveProblems: { type: boolean }
+        reopenReason: { type: string, minLength: 10, maxLength: 500 }
+    CorrelationGraph:
+      type: object
+      properties:
+        incidentId: { type: string }
+        nodes:
+          {
+            type: array,
+            items:
+              {
+                type: object,
+                properties:
+                  {
+                    id: { type: string },
+                    label: { type: string },
+                    kind: { type: string, enum: [host, service, problem] },
+                    severity: { $ref: '#/components/schemas/Severity' },
+                  },
+              },
+          }
+        edges:
+          {
+            type: array,
+            items:
+              {
+                type: object,
+                properties:
+                  {
+                    source: { type: string },
+                    target: { type: string },
+                    weight: { type: number },
+                    reason: { type: string, enum: [topology, temporal, textual, tag] },
+                  },
+              },
+          }
+    RootCauseAnalysis:
+      type: object
+      properties:
+        incidentId: { type: string }
+        generatedAt: { type: string, format: date-time }
+        modelVersion: { type: string }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              entity: { type: string }
+              entityKind: { type: string, enum: [host, service, network, change] }
+              hypothesis: { type: string }
+              confidence: { type: number }
+              evidence: { type: array, items: { type: string } }
+              suggestedActions: { type: array, items: { type: string } }
+
+    SearchResults:
+      type: object
+      required: [query, hosts, problems, incidents]
+      properties:
+        query: { type: string }
+        hosts: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Host' } }
+        problems: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Problem' } }
+        incidents:
+          {
+            type: array,
+            maxItems: 5,
+            items: { $ref: '#/components/schemas/Incident' },
+            description: Empty without incidents:read,
+          }
+    NotificationItem:
+      type: object
+      required: [id, kind, severity, title, subtitle, at, target]
+      properties:
+        id: { type: string, example: 'problem:173377001' }
+        kind: { type: string, enum: [problem, incident, rca] }
+        severity: { type: integer, minimum: 0, maximum: 5 }
+        title: { type: string }
+        subtitle: { type: string }
+        at: { type: string, format: date-time }
+        target:
+          type: object
+          properties: { type: { type: string, enum: [host, incident, rca] }, id: { type: string } }
+    IncidentCounts:
+      type: object
+      properties:
+        open: { type: integer }
+        investigating: { type: integer }
+        mitigated: { type: integer }
+        resolved: { type: integer }
+        active: { type: integer, description: open + investigating + mitigated }
+    TopicStatus:
+      type: object
+      properties:
+        name: { type: string }
+        partitions: { type: integer, nullable: true }
+        consumerGroups: { type: array, items: { type: string } }
+        messagesPerSec: { type: number, nullable: true }
+        lag: { type: integer, nullable: true }
+        totalMessages: { type: integer, nullable: true }
+    IntegrationsStatus:
+      type: object
+      properties:
+        runtime: { type: string, enum: [local, services] }
+        checkedAt: { type: string, format: date-time }
+        zabbix:
+          type: object
+          properties:
+            ok: { type: boolean }
+            endpoint: { type: string }
+            version: { type: string, nullable: true }
+            latencyMs: { type: integer, nullable: true }
+            hostGroups: { type: integer }
+            error: { type: string }
+        kafka:
+          type: object
+          properties:
+            ok: { type: boolean }
+            transport: { type: string, enum: [in-process, kafka] }
+            brokers: { type: array, items: { type: string } }
+            topics: { type: array, items: { $ref: '#/components/schemas/TopicStatus' } }
+            error: { type: string }
+        realtime:
+          type: object
+          properties:
+            ok: { type: boolean }
+            endpoint: { type: string }
+            connections: { type: integer, nullable: true }
+            epoch: { type: string, nullable: true }
+            lastSequence: { type: integer, nullable: true }
+            messagesSent: { type: integer, nullable: true }
+            error: { type: string }
+    ConnectionTestResult:
+      type: object
+      properties:
+        target: { type: string, enum: [zabbix, kafka, realtime] }
+        ok: { type: boolean }
+        latencyMs: { type: integer }
+        message: { type: string }
+
+paths:
+  /me:
+    get:
+      tags: [Session]
+      summary: Current user with tenants and roles per tenant
+      responses:
+        '200':
+          { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CurrentUser' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /healthz:
+    get:
+      tags: [Health]
+      security: []
+      summary: Dependency check (Postgres, Zabbix) – internal only
+      responses: { '200': { description: Healthy }, '503': { description: Degraded } }
+
+  /monitoring/summary:
+    get:
+      tags: [Monitoring]
+      x-permission: monitoring:read
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/From' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/MonitoringSummary' } } },
+            },
+          '403': { $ref: '#/components/responses/Error' },
+        }
+  /monitoring/hosts:
+    get:
+      tags: [Monitoring]
+      x-permission: monitoring:read
+      parameters:
+        - $ref: '#/components/parameters/Tenant'
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: group, in: query, schema: { type: string } }
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Host' } } } },
+            },
+          '502': { $ref: '#/components/responses/Error' },
+        }
+  /monitoring/hosts/{id}:
+    get:
+      tags: [Monitoring]
+      x-permission: monitoring:read
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      responses:
+        {
+          '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Host' } } } },
+          '404': { $ref: '#/components/responses/Error' },
+        }
+  /monitoring/hosts/{id}/metrics:
+    get:
+      tags: [Monitoring]
+      x-permission: monitoring:read
+      parameters:
+        [
+          { $ref: '#/components/parameters/Tenant' },
+          { $ref: '#/components/parameters/Id' },
+          { $ref: '#/components/parameters/From' },
+        ]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content:
+                { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/MetricSeries' } } } },
+            },
+        }
+  /monitoring/problems:
+    get:
+      tags: [Problems]
+      x-permission: monitoring:read
+      parameters:
+        - $ref: '#/components/parameters/Tenant'
+        - { name: minSeverity, in: query, schema: { $ref: '#/components/schemas/Severity' } }
+        - { name: hostId, in: query, schema: { type: string } }
+        - { name: unacknowledged, in: query, schema: { type: boolean } }
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content:
+                { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Problem' } } } },
+            },
+        }
+  /monitoring/problems/{id}/ack:
+    post:
+      tags: [Problems]
+      x-permission: problems:ack
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [message],
+                    properties: { message: { type: string, minLength: 5, maxLength: 2048 }, close: { type: boolean } },
+                  },
+              },
+          }
+      responses:
+        '204': { description: Acknowledged in Zabbix }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /aiops/incidents:
+    get:
+      tags: [Incidents]
+      x-permission: incidents:read
+      parameters:
+        - $ref: '#/components/parameters/Tenant'
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [active, open, investigating, mitigated, resolved], default: active },
+          }
+        - { name: minSeverity, in: query, schema: { $ref: '#/components/schemas/Severity' } }
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content:
+                { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Incident' } } } },
+            },
+        }
+  /aiops/incidents/{id}:
+    get:
+      tags: [Incidents]
+      x-permission: incidents:read
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/IncidentDetail' } } },
+            },
+          '404': { $ref: '#/components/responses/Error' },
+        }
+    patch:
+      tags: [Incidents]
+      x-permission: 'incidents:update (+ incidents:assign for assignee)'
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      requestBody:
+        { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/IncidentPatch' } } } }
+      responses:
+        '200':
+          { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /aiops/incidents/{id}/comments:
+    post:
+      tags: [Incidents]
+      x-permission: incidents:update
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                {
+                  schema:
+                    {
+                      type: object,
+                      required: [text],
+                      properties: { text: { type: string, minLength: 1, maxLength: 1000 } },
+                    },
+                },
+            },
+        }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' } }
+  /aiops/incidents/{id}/correlation:
+    get:
+      tags: [AIOps]
+      x-permission: correlation:read
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/CorrelationGraph' } } },
+            },
+        }
+  /aiops/incidents/{id}/root-cause:
+    get:
+      tags: [AIOps]
+      x-permission: rca:read
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/RootCauseAnalysis' } } },
+            },
+        }
+  /aiops/incidents/{id}/root-cause/feedback:
+    post:
+      tags: [AIOps]
+      x-permission: rca:feedback
+      parameters: [{ $ref: '#/components/parameters/Tenant' }, { $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId, verdict]
+              properties:
+                candidateId: { type: string }
+                verdict: { type: string, enum: [confirmed, rejected] }
+                reason: { type: string, enum: [Evidence is wrong, 'Symptom, not cause', Different component, Other] }
+                details: { type: string, maxLength: 500 }
+      responses: { '204': { description: Recorded }, '400': { $ref: '#/components/responses/Error' } }
+
+  /aiops/incidents/counts:
+    get:
+      tags: [AIOps]
+      x-permission: incidents:read
+      summary: Number of incidents per status (KPI strip)
+      parameters: [{ $ref: '#/components/parameters/Tenant' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/IncidentCounts' } } },
+            },
+        }
+  /search:
+    get:
+      tags: [Platform]
+      x-permission: monitoring:read
+      summary: Header search – hosts, active problems and incidents of the tenant (5 each, from 2 characters)
+      parameters:
+        - { $ref: '#/components/parameters/Tenant' }
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/SearchResults' } } },
+            },
+        }
+  /notifications:
+    get:
+      tags: [Platform]
+      x-permission: monitoring:read
+      summary: Last 24 h of Average+ problems, incidents and root-cause results (newest first, max 30)
+      parameters: [{ $ref: '#/components/parameters/Tenant' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content:
+                {
+                  application/json:
+                    { schema: { type: array, items: { $ref: '#/components/schemas/NotificationItem' } } },
+                },
+            },
+        }
+  /platform/integrations:
+    get:
+      tags: [Platform]
+      x-permission: monitoring:read
+      summary: Health of Zabbix API, Kafka topics (rate, consumer lag) and the WebSocket gateway
+      parameters: [{ $ref: '#/components/parameters/Tenant' }]
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationsStatus' } } },
+            },
+        }
+  /platform/integrations/test:
+    post:
+      tags: [Platform]
+      x-permission: monitoring:read
+      summary: Round trip to one dependency ("Test connection" buttons)
+      parameters: [{ $ref: '#/components/parameters/Tenant' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [target],
+                properties: { target: { type: string, enum: [zabbix, kafka, realtime] } },
+              }
+      responses:
+        {
+          '200':
+            {
+              description: OK,
+              content: { application/json: { schema: { $ref: '#/components/schemas/ConnectionTestResult' } } },
+            },
+          '400': { $ref: '#/components/responses/Error' },
+        }
+  /dev/simulate:
+    post:
+      tags: [Developer tools]
+      x-permission: monitoring:read
+      summary: Local runtime only (404 in Azure) – raise a test problem in your tenant or drop all WebSocket connections
+      parameters: [{ $ref: '#/components/parameters/Tenant' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [raise-problem, drop-realtime] }
+                severity: { type: integer, minimum: 0, maximum: 5, default: 4 }
+      responses:
+        {
+          '200': { description: Done },
+          '400': { $ref: '#/components/responses/Error' },
+          '404': { $ref: '#/components/responses/Error' },
+        }

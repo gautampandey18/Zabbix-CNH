@@ -1,0 +1,26 @@
+{
+  "name": "@zabbix-cnh/ws-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WebSocket gateway: consumes aiops.* Kafka topics and fans out to browsers per tenant and permission",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "start": "node dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.js --external:kafkajs --external:pg --external:jose --external:ws",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests",
+    "test:coverage": "jest --coverage --passWithNoTests"
+  },
+  "dependencies": {
+    "@zabbix-cnh/contracts": "*",
+    "@zabbix-cnh/server-common": "*",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.13.1",
+    "jose": "^5.9.6",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.13"
+  }
+}

@@ -1,0 +1,13 @@
+[
+  {
+    "name": "MSSQL: Too many deadlocks",
+    "severity": 5,
+    "cascade": ["High CPU utilisation (>90% for 5m)", "HTTP check: response time > 3s"]
+  },
+  { "name": "Zabbix agent is not available", "severity": 4 },
+  { "name": "Interface eth0: High error rate", "severity": 4, "cascade": ["ICMP ping loss > 20%"] },
+  { "name": "Free disk space is less than 10% on /var", "severity": 2 },
+  { "name": "Memory usage > 95%", "severity": 3 },
+  { "name": "Ingest queue length > 10 000", "severity": 3 },
+  { "name": "SSL certificate expires in 14 days", "severity": 1 }
+]
