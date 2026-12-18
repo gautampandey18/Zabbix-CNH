@@ -282,10 +282,32 @@ components:
             lastSequence: { type: integer, nullable: true }
             messagesSent: { type: integer, nullable: true }
             error: { type: string }
+        itsm:
+          type: object
+          description: ITSM connector – only tickets of the active tenant's incidents
+          properties:
+            ok: { type: boolean }
+            endpoint: { type: string }
+            latencyMs: { type: integer, nullable: true }
+            minSeverity: { type: integer, description: incidents at or above this severity get a ticket }
+            tickets: { type: integer, nullable: true }
+            openTickets: { type: integer, nullable: true }
+            recent:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                properties:
+                  number: { type: string }
+                  correlationId: { type: string, description: incident id }
+                  priority: { type: string }
+                  state: { type: string }
+                  updatedAt: { type: string, format: date-time }
+            error: { type: string }
     ConnectionTestResult:
       type: object
       properties:
-        target: { type: string, enum: [zabbix, kafka, realtime] }
+        target: { type: string, enum: [zabbix, kafka, realtime, itsm] }
         ok: { type: boolean }
         latencyMs: { type: integer }
         message: { type: string }
@@ -600,7 +622,7 @@ paths:
               {
                 type: object,
                 required: [target],
-                properties: { target: { type: string, enum: [zabbix, kafka, realtime] } },
+                properties: { target: { type: string, enum: [zabbix, kafka, realtime, itsm] } },
               }
       responses:
         {

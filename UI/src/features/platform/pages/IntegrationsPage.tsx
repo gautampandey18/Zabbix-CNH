@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import Grid from '@mui/material/Grid2';
-import { Alert, Box, Button, Chip, CircularProgress, LinearProgress, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, LinearProgress, Link, Stack, Typography } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import { Link as RouterLink } from 'react-router-dom';
 import type { ConnectionTestResult, IntegrationTarget, TopicStatus } from '@zabbix-cnh/contracts';
+import type { Severity } from '@/types/domain';
 import { errorMessage } from '@/services/api/baseQuery';
 import { DataTable, ErrorState, PageHeader, SectionCard, SectionLoader, type Column } from '@/design-system';
 import { useAppSelector } from '@/store/hooks';
 import { selectActiveTenant } from '@/store/tenantSlice';
 import { useGetIntegrationsQuery, useTestConnectionMutation } from '@/features/platform/api/platformApi';
-import { formatDateTime } from '@/utils/format';
-import { UI } from '@/constants';
+import { formatDateTime, severityLabel } from '@/utils/format';
+import { UI, routeTo } from '@/constants';
 
 const FLOW = [
   'Zabbix 7 server',
@@ -221,6 +223,49 @@ export default function IntegrationsPage() {
                   {data.realtime.error && <Alert severity="error">{data.realtime.error}</Alert>}
                   <TestResult result={results.realtime} />
                   <Box>{testButton('realtime', 'Check gateway')}</Box>
+                </Stack>
+              </SectionCard>
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <SectionCard title="ITSM connector" action={<StatusChip ok={data.itsm.ok} />}>
+                <Stack spacing={1.5}>
+                  <Kv
+                    rows={[
+                      ['Endpoint', data.itsm.endpoint],
+                      ['Latency', data.itsm.latencyMs !== null ? `${data.itsm.latencyMs} ms` : '—'],
+                      [
+                        'Rule',
+                        `${severityLabel[data.itsm.minSeverity as Severity] ?? data.itsm.minSeverity} or higher incidents open a ticket`,
+                      ],
+                      [
+                        'Tickets',
+                        data.itsm.tickets === null
+                          ? '—'
+                          : `${data.itsm.tickets} for this tenant · ${data.itsm.openTickets} open`,
+                      ],
+                    ]}
+                  />
+                  {data.itsm.recent.length > 0 && (
+                    <Box>
+                      <Typography variant="subtitle2" component="h3" sx={{ mb: 0.75 }}>
+                        Recent tickets
+                      </Typography>
+                      <Kv
+                        rows={data.itsm.recent.map((tk): [string, ReactNode] => [
+                          tk.number,
+                          <>
+                            <Link component={RouterLink} to={routeTo.incident(tk.correlationId)}>
+                              {tk.correlationId}
+                            </Link>
+                            {` · ${tk.priority} · ${tk.state}`}
+                          </>,
+                        ])}
+                      />
+                    </Box>
+                  )}
+                  {data.itsm.error && <Alert severity="error">{data.itsm.error}</Alert>}
+                  <TestResult result={results.itsm} />
+                  <Box>{testButton('itsm', 'Test connection')}</Box>
                 </Stack>
               </SectionCard>
             </Grid>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { TOPICS, type ZabbixStreamEvent } from '@zabbix-cnh/contracts';
 import { config, createLogger, publishRaw } from '@zabbix-cnh/server-common';
 import { SIMULATOR } from './constants/simulator.constants.js';
+import { handleItsm, ITSM_PATH } from './itsm.js';
 import { handleRpc } from './jsonrpc.js';
 import { World, type HostGroupDef, type ProblemTemplate } from './world.js';
 
@@ -48,6 +49,11 @@ export async function startSimulator(): Promise<SimulatorHandle> {
     const iv = setInterval(async () => {
       try {
         world.tick();
+        if (Math.random() < SIMULATOR.ANOMALY_PROBABILITY) {
+          const h = world.injectAnomaly();
+          log.info('anomaly injected', { host: h.host, metric: h.spike?.metric });
+        }
+        for (const v of world.itemValues()) await publishRaw(TOPICS.zabbixMetrics, v.host.host, JSON.stringify(v));
         if (Math.random() < SIMULATOR.RAISE_PROBABILITY) {
           const { event, cascades } = world.raise();
           await emit(event);
@@ -77,6 +83,10 @@ export async function startSimulator(): Promise<SimulatorHandle> {
   const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') {
       res.writeHead(200).end('ok');
+      return;
+    }
+    if (req.url?.startsWith(ITSM_PATH)) {
+      await handleItsm(req, res);
       return;
     }
     if (req.method !== 'POST' || !req.url?.startsWith(SIMULATOR.RPC_PATH)) {

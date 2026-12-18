@@ -1,4 +1,4 @@
-import { TOPICS, validateAck, type Problem } from '@zabbix-cnh/contracts';
+import { TOPICS, isZabbixProblem, validateAck, type Problem } from '@zabbix-cnh/contracts';
 import {
   addTimeline,
   badRequest,
@@ -45,11 +45,13 @@ export async function acknowledgeProblem(
   if (row.acknowledged) throw conflict(MESSAGES.ALREADY_ACKNOWLEDGED);
 
   const message = body.message!.trim();
-  await zabbixCall('event.acknowledge', {
-    eventids: [row.id],
-    action: ackActionMask(!!body.close),
-    message: `${message} — ${t.user.name} ${PORTAL_SIGNATURE}`,
-  });
+  // Anomaly problems come from AIOps, not Zabbix: there is no Zabbix event to acknowledge.
+  if (isZabbixProblem(row.id))
+    await zabbixCall('event.acknowledge', {
+      eventids: [row.id],
+      action: ackActionMask(!!body.close),
+      message: `${message} — ${t.user.name} ${PORTAL_SIGNATURE}`,
+    });
 
   await db().query('UPDATE problems SET acknowledged = true WHERE id = $1', [row.id]);
   if (row.incident_id)

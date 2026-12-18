@@ -7,10 +7,14 @@ import {
 } from '@zabbix-cnh/contracts';
 import {
   config,
+  db,
   getKafka,
   getTenantHostGroups,
   isLocalRuntime,
+  ITSM_CLOSED_STATES,
+  itsmCall,
   localRuntime,
+  type ItsmTicket,
   type TenantContext,
 } from '@zabbix-cnh/server-common';
 import { PLATFORM } from '@/constants';
@@ -44,8 +48,11 @@ const lastOffsets = new Map<string, { total: number; at: number }>();
 
 function groupsFor(topic: string, allGroups: string[]): string[] {
   if (topic === TOPICS.zabbixEvents) return allGroups.filter((g) => g === PLATFORM.ENGINE_GROUP);
-  if (topic === TOPICS.actions || topic === TOPICS.zabbixMetrics) return [];
-  return allGroups.filter((g) => g.startsWith(PLATFORM.GATEWAY_GROUP_PREFIX));
+  if (topic === TOPICS.zabbixMetrics) return allGroups.filter((g) => g === PLATFORM.ANOMALY_GROUP);
+  if (topic === TOPICS.actions) return [];
+  return allGroups.filter(
+    (g) => g.startsWith(PLATFORM.GATEWAY_GROUP_PREFIX) || (topic === TOPICS.incidents && g === PLATFORM.ITSM_GROUP),
+  );
 }
 
 async function kafkaTopics(): Promise<TopicStatus[]> {
@@ -160,13 +167,49 @@ async function realtimeStatus(tenantId: string): Promise<IntegrationsStatus['rea
   }
 }
 
+/* ---------------- ITSM ---------------- */
+
+async function itsmStatus(tenantId: string): Promise<IntegrationsStatus['itsm']> {
+  const base = { endpoint: config.itsm.url, minSeverity: config.itsm.minSeverity };
+  try {
+    // ponytail: reads every ticket and every incident id of the tenant on each poll – fine for a POC.
+    // A real ITSM tool: filter server-side (e.g. by company / assignment group = tenant).
+    const [{ value: all, ms }, { rows }] = await Promise.all([
+      timed(() => itsmCall<ItsmTicket[]>('/tickets')),
+      db().query<{ id: string }>('SELECT id FROM incidents WHERE tenant_id = $1', [tenantId]),
+    ]);
+    const mine = new Set(rows.map((r) => r.id));
+    // Only this tenant's tickets – another tenant's ticket numbers or counts must not show.
+    const tickets = all.filter((t) => mine.has(t.correlationId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return {
+      ok: true,
+      ...base,
+      latencyMs: ms,
+      tickets: tickets.length,
+      openTickets: tickets.filter((t) => !ITSM_CLOSED_STATES.includes(t.state)).length,
+      recent: tickets
+        .slice(0, PLATFORM.RECENT_TICKETS)
+        .map(({ number, correlationId, priority, state, updatedAt }) => ({
+          number,
+          correlationId,
+          priority,
+          state,
+          updatedAt,
+        })),
+    };
+  } catch (e) {
+    return { ok: false, ...base, latencyMs: null, tickets: null, openTickets: null, recent: [], error: errorText(e) };
+  }
+}
+
 /* ---------------- public ---------------- */
 
 export async function integrationsStatus(t: TenantContext): Promise<IntegrationsStatus> {
-  const [zabbix, kafka, realtime] = await Promise.all([
+  const [zabbix, kafka, realtime, itsm] = await Promise.all([
     zabbixStatus(t.tenantId),
     kafkaStatus(),
     realtimeStatus(t.tenantId),
+    itsmStatus(t.tenantId),
   ]);
   return {
     runtime: isLocalRuntime() ? 'local' : 'services',
@@ -174,11 +217,12 @@ export async function integrationsStatus(t: TenantContext): Promise<Integrations
     zabbix,
     kafka,
     realtime,
+    itsm,
   };
 }
 
 export const isIntegrationTarget = (v: unknown): v is IntegrationTarget =>
-  v === 'zabbix' || v === 'kafka' || v === 'realtime';
+  v === 'zabbix' || v === 'kafka' || v === 'realtime' || v === 'itsm';
 
 /** "Test connection" buttons: a real round trip to the dependency, with a human-readable result. */
 export async function testConnection(t: TenantContext, target: IntegrationTarget): Promise<ConnectionTestResult> {
@@ -220,6 +264,11 @@ export async function testConnection(t: TenantContext, target: IntegrationTarget
       } finally {
         await admin.disconnect().catch(() => undefined);
       }
+    }
+    if (target === 'itsm') {
+      // The mock and real ITSM APIs reject a wrong token, so an empty search proves endpoint + token.
+      await itsmCall('/tickets?correlationId=connection-test');
+      return done(true, `Connected in ${Date.now() - started} ms · ITSM API token accepted`);
     }
     const h = await gatewayHealth(t.tenantId);
     return done(true, `Gateway healthy · ${h.connections} open connections · epoch ${h.epoch}`);

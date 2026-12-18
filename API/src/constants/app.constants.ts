@@ -16,5 +16,9 @@ export const PLATFORM = {
   CHECK_TIMEOUT_MS: 5_000,
   /** Consumer groups that read each topic (the gateway's group has the instance name appended). */
   ENGINE_GROUP: 'aiops-engine',
+  ANOMALY_GROUP: 'aiops-anomaly',
+  ITSM_GROUP: 'itsm-connector',
+  /** Tickets listed on the ITSM card. */
+  RECENT_TICKETS: 5,
   GATEWAY_GROUP_PREFIX: 'ws-gateway-',
 } as const;

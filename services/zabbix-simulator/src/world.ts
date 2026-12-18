@@ -1,4 +1,4 @@
-import type { ZabbixStreamEvent } from '@zabbix-cnh/contracts';
+import type { ZabbixStreamEvent, ZabbixStreamItemValue } from '@zabbix-cnh/contracts';
 
 /* In-memory fake Zabbix: host groups, hosts, items, problems. Deterministic-ish for demos. */
 
@@ -13,6 +13,8 @@ export interface SimHost {
   maintenance: boolean;
   cpu: number;
   mem: number;
+  /** Temporary unusual jump on one metric (anomaly-detection demo), cleared after `ticks` ticks. */
+  spike?: { metric: 'cpu' | 'mem'; delta: number; ticks: number };
 }
 
 export interface SimProblem {
@@ -151,6 +153,37 @@ export class World {
     this.hosts.forEach((h) => {
       h.cpu = Math.min(99, Math.max(2, h.cpu + rnd(-4, 4)));
       h.mem = Math.min(99, Math.max(10, h.mem + rnd(-2, 2)));
+      if (h.spike && --h.spike.ticks <= 0) h.spike = undefined;
     });
+  }
+
+  /** Unusual jump on one host that no Zabbix trigger fires for – only anomaly detection can catch it. */
+  injectAnomaly(host?: SimHost, ticks = 6): SimHost {
+    const h = host ?? pick(this.hosts.filter((x) => !x.maintenance));
+    h.spike = { metric: Math.random() < 0.5 ? 'cpu' : 'mem', delta: rnd(25, 40), ticks };
+    return h;
+  }
+
+  /** Current CPU / memory of every host, in connector "item values" format (item ids match item.get). */
+  itemValues(): ZabbixStreamItemValue[] {
+    const clock = Math.floor(Date.now() / 1000);
+    return this.hosts.flatMap((h) =>
+      (
+        [
+          ['1', 'CPU utilization', h.cpu, 'cpu'],
+          ['2', 'Memory utilization', h.mem, 'mem'],
+        ] as const
+      ).map(([suffix, name, base, metric]) => ({
+        host: { host: h.host, name: h.name },
+        groups: [h.group],
+        item_tags: [{ tag: 'service', value: h.service }],
+        itemid: Number(`${h.hostid}${suffix}`),
+        name,
+        clock,
+        ns: 0,
+        value: Number(Math.min(100, base + (h.spike?.metric === metric ? h.spike.delta : 0)).toFixed(2)),
+        type: 0,
+      })),
+    );
   }
 }

@@ -58,6 +58,11 @@ export interface Problem {
   incidentId?: string;
 }
 
+/** Problems raised by AIOps anomaly detection (not by a Zabbix trigger) have ids with this prefix. */
+export const ANOMALY_PROBLEM_PREFIX = 'AN-';
+/** False for AIOps-raised problems: they have no Zabbix event to acknowledge. */
+export const isZabbixProblem = (problemId: string) => !problemId.startsWith(ANOMALY_PROBLEM_PREFIX);
+
 export interface MonitoringSummary {
   hostsTotal: number;
   hostsDown: number;

@@ -48,7 +48,7 @@ describe('developer tools', () => {
 
 describe('platform helpers', () => {
   it('accept only known integration targets', () => {
-    expect(['zabbix', 'kafka', 'realtime'].every(isIntegrationTarget)).toBe(true);
+    expect(['zabbix', 'kafka', 'realtime', 'itsm'].every(isIntegrationTarget)).toBe(true);
     expect(isIntegrationTarget('postgres')).toBe(false);
   });
 

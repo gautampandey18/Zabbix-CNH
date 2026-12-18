@@ -330,6 +330,30 @@ const server = http.createServer(async (req, res) => {
         lastSequence: seqs.get(tenantId) ?? 0,
         messagesSent: 0,
       },
+      itsm: {
+        ok: true,
+        endpoint: 'mock (UI-only mock API)',
+        latencyMs: Math.round(rnd(3, 20)),
+        minSeverity: 4,
+        tickets: 2,
+        openTickets: 1,
+        recent: [
+          {
+            number: 'INC10002',
+            correlationId: 'INC-1042',
+            priority: 'P1',
+            state: 'New',
+            updatedAt: new Date().toISOString(),
+          },
+          {
+            number: 'INC10001',
+            correlationId: 'INC-1041',
+            priority: 'P2',
+            state: 'Resolved',
+            updatedAt: new Date(Date.now() - 3_600_000).toISOString(),
+          },
+        ],
+      },
     });
   }
   if (p === '/api/platform/integrations/test' && req.method === 'POST') {
@@ -338,10 +362,11 @@ const server = http.createServer(async (req, res) => {
       zabbix: 'Connected · Zabbix 7.0.6 (mock) · API token accepted',
       kafka: 'In-process event bus (mock API)',
       realtime: `Gateway healthy · ${sessions.size} open connections`,
+      itsm: 'Connected · mock ITSM · API token accepted',
     }[body.target];
     return msg
       ? json(res, 200, { target: body.target, ok: true, latencyMs: Math.round(rnd(5, 40)), message: msg })
-      : json(res, 400, { message: 'target must be zabbix, kafka or realtime' });
+      : json(res, 400, { message: 'target must be zabbix, kafka, realtime or itsm' });
   }
   if (p === '/api/dev/simulate' && req.method === 'POST') {
     const body = await readBody(req);
