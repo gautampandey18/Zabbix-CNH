@@ -4,6 +4,7 @@ import { correlate, incidentSummary } from '../src/correlate.js';
 import { analyzeRootCause } from '../src/rca.js';
 import { buildCorrelationGraph } from '../src/graph.js';
 import { availability } from '../src/availability.js';
+import { ANOMALY, observe, type Baseline } from '../src/anomaly.js';
 
 const T0 = Date.parse('2026-12-09T08:00:00Z');
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -100,4 +101,35 @@ test('availability merges overlapping outages per host', () => {
   expect(r.availabilityPct).toBe(90); // 20 min down of 2 hosts × 100 min
   expect(r.availabilityTrend.length).toBe(4);
   expect(r.availabilityTrend[0][1]).toBe(60); // first 25 min: 20 down / 50
+});
+
+test('anomaly detection: quiet during warm-up, opens on a spike, closes when back to normal', () => {
+  let b: Baseline | undefined;
+  const feed = (x: number) => {
+    const o = observe(b, x);
+    b = o.baseline;
+    return o;
+  };
+  // Normal noise around 40 – nothing raised, even past warm-up.
+  for (let i = 0; i < 30; i++) expect(feed(40 + (i % 3) - 1).event).toBe(null);
+  const spike = feed(80);
+  expect(spike.event).toBe('open');
+  expect(spike.z).toBeGreaterThan(ANOMALY.averageZ);
+  expect(feed(82).event).toBe(null); // still open, baseline frozen
+  expect(b!.mean).toBeLessThan(42);
+  expect(feed(40).event).toBe('close');
+});
+
+test('anomaly detection: a lasting level shift is accepted as the new normal', () => {
+  let b: Baseline | undefined;
+  for (let i = 0; i < 20; i++) b = observe(b, 40 + (i % 2)).baseline;
+  b = observe(b, 90).baseline;
+  let closed = false;
+  for (let i = 0; i < ANOMALY.maxOpenSamples && !closed; i++) {
+    const o = observe(b, 90);
+    b = o.baseline;
+    closed = o.event === 'close';
+  }
+  expect(closed).toBe(true);
+  expect(b!.mean).toBe(90);
 });

@@ -34,6 +34,6 @@ export const MESSAGES = {
 
 export const PLATFORM_MESSAGES = {
   DEV_ONLY: 'Developer tools are only available in the local runtime (npm run dev).',
-  UNKNOWN_TARGET: 'target must be zabbix, kafka or realtime',
+  UNKNOWN_TARGET: 'target must be zabbix, kafka, realtime or itsm',
   UNKNOWN_ACTION: 'action must be raise-problem or drop-realtime',
 } as const;

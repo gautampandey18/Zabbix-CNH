@@ -47,6 +47,15 @@ const status = {
     messagesSent: null,
     error: 'gateway health returned HTTP 503',
   },
+  itsm: {
+    ok: true,
+    endpoint: 'https://itsm.cnh.example/api',
+    latencyMs: 31,
+    minSeverity: 4,
+    tickets: 3,
+    openTickets: 2,
+    recent: [{ number: 'INC10007', correlationId: 'INC-1042', priority: 'P1', state: 'In Progress', updatedAt: '' }],
+  },
 };
 
 describe('IntegrationsPage', () => {
@@ -58,6 +67,16 @@ describe('IntegrationsPage', () => {
     expect(within(screen.getByRole('table')).getByText('zabbix.events.raw')).toBeInTheDocument();
     expect(screen.getByLabelText('Lag 650 messages')).toBeInTheDocument();
     expect(screen.getByText('gateway health returned HTTP 503')).toBeInTheDocument();
+  });
+
+  it('shows the ITSM rule, ticket counts and recent tickets linked to their incidents', async () => {
+    mockFetch({ 'GET /api/platform/integrations': status });
+    renderWithProviders(<IntegrationsPage />);
+    const card = await screen.findByRole('region', { name: 'ITSM connector' });
+    expect(within(card).getByText('High or higher incidents open a ticket')).toBeInTheDocument();
+    expect(within(card).getByText('3 for this tenant · 2 open')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'INC-1042' })).toHaveAttribute('href', '/aiops/incidents/INC-1042');
+    expect(within(card).getByText(/P1 · In Progress/)).toBeInTheDocument();
   });
 
   it('runs a connection test and shows the result', async () => {

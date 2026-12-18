@@ -66,9 +66,31 @@ export interface IntegrationsStatus {
     messagesSent: number | null;
     error?: string;
   };
+  /** ITSM connector: tickets of this tenant's incidents (aiops.incidents → ITSM tool). */
+  itsm: {
+    ok: boolean;
+    endpoint: string;
+    latencyMs: number | null;
+    /** Incidents at or above this Zabbix severity get a ticket. */
+    minSeverity: number;
+    tickets: number | null;
+    openTickets: number | null;
+    /** Newest first, at most 5. */
+    recent: ItsmTicketSummary[];
+    error?: string;
+  };
 }
 
-export type IntegrationTarget = 'zabbix' | 'kafka' | 'realtime';
+export interface ItsmTicketSummary {
+  number: string;
+  /** Incident id. */
+  correlationId: string;
+  priority: string;
+  state: string;
+  updatedAt: string;
+}
+
+export type IntegrationTarget = 'zabbix' | 'kafka' | 'realtime' | 'itsm';
 
 /** POST /api/platform/integrations/test */
 export interface ConnectionTestResult {

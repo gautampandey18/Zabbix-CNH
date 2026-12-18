@@ -42,6 +42,14 @@ export const config = {
     token: str('ZABBIX_API_TOKEN', 'dev-zabbix-token'),
     timeoutMs: Number(process.env.ZABBIX_TIMEOUT_MS ?? 10_000),
   },
+  /** Generic ITSM REST endpoint (local: the mock ITSM inside the Zabbix simulator). */
+  itsm: {
+    url: str('ITSM_API_URL', 'http://localhost:8081/itsm/api'),
+    token: str('ITSM_API_TOKEN', 'dev-itsm-token'),
+    timeoutMs: Number(process.env.ITSM_TIMEOUT_MS ?? 10_000),
+    /** Incidents at or above this Zabbix severity get a ticket (4 = High). */
+    minSeverity: Number(process.env.ITSM_MIN_SEVERITY ?? 4),
+  },
 };
 
 if (

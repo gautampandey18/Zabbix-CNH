@@ -1,5 +1,11 @@
 import { analyzeRootCause } from '@zabbix-cnh/aiops-core';
-import { TOPICS, isZabbixStreamEvent, realtimeTopicOf, type RealtimeMessage } from '@zabbix-cnh/contracts';
+import {
+  TOPICS,
+  isZabbixStreamEvent,
+  isZabbixStreamItemValue,
+  realtimeTopicOf,
+  type RealtimeMessage,
+} from '@zabbix-cnh/contracts';
 import {
   activeProblemCounts,
   addTimeline,
@@ -14,12 +20,16 @@ import {
   type ConsumerHandle,
 } from '@zabbix-cnh/server-common';
 import { ENGINE } from './constants/engine.constants.js';
-import { processEvent } from './pipeline.js';
+import { processMetric } from './anomaly.js';
+import { startItsmConnector } from './itsm.js';
+import { processEvent, type PipelineResult } from './pipeline.js';
 
 /*
  * AIOps engine
- *   zabbix.events.raw ──▶ enrich → store → correlate ──▶ aiops.problems / aiops.incidents
- *                                          └─ (debounced) RCA ──▶ aiops.rca
+ *   zabbix.events.raw  ──▶ enrich → store → correlate ──▶ aiops.problems / aiops.incidents
+ *                                           └─ (debounced) RCA ──▶ aiops.rca
+ *   zabbix.metrics.raw ──▶ anomaly detection ──▶ (same pipeline as above)
+ *   aiops.incidents    ──▶ ITSM connector ──▶ tickets
  */
 const log = createLogger('aiops-engine');
 const rcaTimers = new Map<string, NodeJS.Timeout>();
@@ -66,11 +76,46 @@ function scheduleRca(incidentId: string) {
   );
 }
 
+async function publishResult(result: PipelineResult | null) {
+  if (!result) return;
+  for (const m of result.messages) await publishRealtime(topicFor(m), m);
+  result.rcaIncidents.forEach(scheduleRca);
+  if (result.tenantId && result.messages.length) {
+    const counts = await activeProblemCounts(result.tenantId);
+    await publishRealtime(TOPICS.summary, {
+      type: 'summary.updated',
+      tenantId: result.tenantId,
+      payload: { activeProblems: counts.total, problemsBySeverity: counts.bySeverity },
+    });
+  }
+}
+
 export interface EngineHandle {
   stop(): Promise<void>;
 }
 
 export async function startEngine(): Promise<EngineHandle> {
+  const metrics: ConsumerHandle = await consume({
+    topics: [TOPICS.zabbixMetrics],
+    groupId: ENGINE.ANOMALY_GROUP,
+    clientSuffix: 'anomaly',
+    sessionTimeout: ENGINE.KAFKA_SESSION_TIMEOUT_MS,
+    onMessage: async ({ value, offset }) => {
+      let v: unknown;
+      try {
+        v = JSON.parse(value);
+      } catch {
+        return;
+      }
+      if (!isZabbixStreamItemValue(v)) return;
+      try {
+        await publishResult(await processMetric(v));
+      } catch (err) {
+        log.error('metric processing failed', { offset, err });
+      }
+    },
+  });
+  const itsm = await startItsmConnector();
   const consumer: ConsumerHandle = await consume({
     topics: [TOPICS.zabbixEvents],
     groupId: ENGINE.CONSUMER_GROUP,
@@ -90,28 +135,17 @@ export async function startEngine(): Promise<EngineHandle> {
         return;
       }
       try {
-        const result = await processEvent(event);
-        if (!result) return;
-        for (const m of result.messages) await publishRealtime(topicFor(m), m);
-        result.rcaIncidents.forEach(scheduleRca);
-        if (result.tenantId && result.messages.length) {
-          const counts = await activeProblemCounts(result.tenantId);
-          await publishRealtime(TOPICS.summary, {
-            type: 'summary.updated',
-            tenantId: result.tenantId,
-            payload: { activeProblems: counts.total, problemsBySeverity: counts.bySeverity },
-          });
-        }
+        await publishResult(await processEvent(event));
       } catch (err) {
         log.error('event processing failed', { offset, err });
       }
     },
   });
-  log.info('consuming', { topic: TOPICS.zabbixEvents });
+  log.info('consuming', { topics: [TOPICS.zabbixEvents, TOPICS.zabbixMetrics, TOPICS.incidents] });
   return {
     async stop() {
       rcaTimers.forEach((t) => clearTimeout(t));
-      await consumer.stop();
+      await Promise.all([consumer.stop(), metrics.stop(), itsm.stop()]);
     },
   };
 }

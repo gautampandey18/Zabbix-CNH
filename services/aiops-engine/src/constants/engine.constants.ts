@@ -10,4 +10,8 @@ export const ENGINE = {
   SYSTEM_AUTHOR: 'Correlation engine',
   ZABBIX_AUTHOR: 'Zabbix',
   RCA_AUTHOR: 'AIOps model',
+  ANOMALY_AUTHOR: 'Anomaly detection',
+  ANOMALY_GROUP: 'aiops-anomaly',
+  ITSM_GROUP: 'itsm-connector',
+  ITSM_AUTHOR: 'ITSM connector',
 } as const;

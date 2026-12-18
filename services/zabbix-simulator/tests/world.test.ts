@@ -33,4 +33,19 @@ describe('Zabbix simulator world', () => {
     expect(event.groups).toContain(host.group);
     expect(w.problems.size).toBe(1);
   });
+
+  it('streams item values and shows an injected spike only until it expires', () => {
+    const w = world();
+    const h = w.injectAnomaly(w.hosts[0], 1);
+    const { metric, delta } = h.spike!;
+    const itemid = Number(`${h.hostid}${metric === 'cpu' ? 1 : 2}`);
+    const values = w.itemValues();
+    expect(values).toHaveLength(w.hosts.length * 2);
+    expect(values.find((v) => v.itemid === itemid)!.value).toBeCloseTo(
+      Math.min(100, (metric === 'cpu' ? h.cpu : h.mem) + delta),
+      1,
+    );
+    w.tick();
+    expect(h.spike).toBeUndefined();
+  });
 });

@@ -2,15 +2,15 @@
 
 Topic names and message types are defined once in `packages/contracts/src/topics.ts`.
 
-| Topic                | Key                      | Producer                              | Consumers                      | Partitions | Retention |
-| -------------------- | ------------------------ | ------------------------------------- | ------------------------------ | ---------- | --------- |
-| `zabbix.events.raw`  | host (connector default) | Zabbix Kafka connector / simulator    | `aiops-engine`                 | 6          | 7 d       |
-| `zabbix.metrics.raw` | –                        | Zabbix Kafka connector (tag-filtered) | anomaly detection (next phase) | 12         | 1 d       |
-| `aiops.problems`     | tenantId                 | engine, API (ack)                     | `ws-gateway-*`                 | 6          | 3 d       |
-| `aiops.incidents`    | tenantId                 | engine, API (status, assign, comment) | `ws-gateway-*`                 | 6          | 7 d       |
-| `aiops.rca`          | tenantId                 | engine                                | `ws-gateway-*`                 | 3          | 7 d       |
-| `aiops.summary`      | tenantId                 | engine                                | `ws-gateway-*`                 | 3          | 1 d       |
-| `portal.actions`     | tenantId                 | API                                   | audit / model training         | 3          | 30 d      |
+| Topic                | Key                      | Producer                                              | Consumers                        | Partitions | Retention |
+| -------------------- | ------------------------ | ----------------------------------------------------- | -------------------------------- | ---------- | --------- |
+| `zabbix.events.raw`  | host (connector default) | Zabbix Kafka connector / simulator                    | `aiops-engine`                   | 6          | 7 d       |
+| `zabbix.metrics.raw` | host                     | Zabbix Kafka connector (tag-filtered) / simulator     | `aiops-anomaly`                  | 12         | 1 d       |
+| `aiops.problems`     | tenantId                 | engine, API (ack)                                     | `ws-gateway-*`                   | 6          | 3 d       |
+| `aiops.incidents`    | tenantId                 | engine, API (status, assign, comment), ITSM connector | `ws-gateway-*`, `itsm-connector` | 6          | 7 d       |
+| `aiops.rca`          | tenantId                 | engine                                                | `ws-gateway-*`                   | 3          | 7 d       |
+| `aiops.summary`      | tenantId                 | engine                                                | `ws-gateway-*`                   | 3          | 1 d       |
+| `portal.actions`     | tenantId                 | API                                                   | audit / model training           | 3          | 30 d      |
 
 ## Message formats
 
@@ -31,6 +31,23 @@ Topic names and message types are defined once in `packages/contracts/src/topics
 ```
 
 Recovery events have `"value":0` and `"p_eventid"` = the problem's event id.
+
+`zabbix.metrics.raw` – one numeric item value per message (see `ZabbixStreamItemValue`), keyed by host so each host's
+baseline stays on one engine replica:
+
+```json
+{
+  "host": { "host": "erp-db-01", "name": "erp-db-01" },
+  "groups": ["AGRI/ERP"],
+  "item_tags": [{ "tag": "service", "value": "ERP" }],
+  "itemid": 100011,
+  "name": "CPU utilization",
+  "clock": 1765267200,
+  "ns": 0,
+  "value": 42.7,
+  "type": 0
+}
+```
 
 `aiops.*` – exactly what the browser receives (minus `seq`):
 

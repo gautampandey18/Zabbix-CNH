@@ -62,8 +62,8 @@ async function refreshSummary(c: pg.PoolClient, incidentId: string) {
   await c.query('UPDATE incidents SET summary = $2 WHERE id = $1', [incidentId, incidentSummary(ps)]);
 }
 
-async function handleProblem(e: ZabbixStreamEvent, tenantId: string): Promise<PipelineResult> {
-  const p = toProblem(e);
+/** Store → correlate → incident. Used for Zabbix problems and for AIOps-raised (anomaly) problems. */
+export async function ingestProblem(p: Problem, tenantId: string): Promise<PipelineResult> {
   return withTx(async (c) => {
     const ins = await c.query(
       `INSERT INTO problems (id, tenant_id, host_id, host_name, name, severity, service, tags, started_at)
@@ -128,9 +128,12 @@ async function handleProblem(e: ZabbixStreamEvent, tenantId: string): Promise<Pi
   });
 }
 
-async function handleRecovery(e: ZabbixStreamEvent, tenantId: string): Promise<PipelineResult> {
-  const problemId = String(e.p_eventid ?? e.eventid);
-  const resolvedAt = new Date(e.clock * 1000).toISOString();
+export async function resolveProblem(
+  problemId: string,
+  resolvedAt: string,
+  tenantId: string,
+  author: string = ENGINE.ZABBIX_AUTHOR,
+): Promise<PipelineResult> {
   return withTx(async (c) => {
     const { rows } = await c.query<{ incident_id: string | null; name: string; host_name: string }>(
       'UPDATE problems SET resolved_at = $2 WHERE id = $1 AND resolved_at IS NULL RETURNING incident_id, name, host_name',
@@ -149,8 +152,8 @@ async function handleRecovery(e: ZabbixStreamEvent, tenantId: string): Promise<P
       await addTimeline(
         incidentId,
         'problem',
-        `Recovered in Zabbix: ${rows[0].name} on ${rows[0].host_name}`,
-        ENGINE.ZABBIX_AUTHOR,
+        `Recovered${author === ENGINE.ZABBIX_AUTHOR ? ' in Zabbix' : ''}: ${rows[0].name} on ${rows[0].host_name}`,
+        author,
         c,
       );
       const inc = await getIncident(incidentId, tenantId, c);
@@ -164,5 +167,7 @@ async function handleRecovery(e: ZabbixStreamEvent, tenantId: string): Promise<P
 export async function processEvent(e: ZabbixStreamEvent): Promise<PipelineResult | null> {
   const tenantId = tenantForGroups(e.groups ?? [], await loadGroupMap());
   if (!tenantId) return null; // host group not mapped to any tenant
-  return e.value === 1 ? handleProblem(e, tenantId) : handleRecovery(e, tenantId);
+  return e.value === 1
+    ? ingestProblem(toProblem(e), tenantId)
+    : resolveProblem(String(e.p_eventid ?? e.eventid), new Date(e.clock * 1000).toISOString(), tenantId);
 }

@@ -7,3 +7,4 @@ export * from './tenancy.js';
 export * from './errors.js';
 export * from './repo.js';
 export * from './runtime.js';
+export * from './itsm.js';

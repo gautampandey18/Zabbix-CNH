@@ -30,6 +30,7 @@ process.env.RUNTIME_MODE = 'local';
 process.env.AUTH_MODE ??= 'mock';
 process.env.ZABBIX_API_URL ??= `http://localhost:${process.env.SIM_PORT ?? 8081}/api_jsonrpc.php`;
 process.env.ZABBIX_API_TOKEN ??= 'dev-zabbix-token';
+process.env.ITSM_API_URL ??= `http://localhost:${process.env.SIM_PORT ?? 8081}/itsm/api`;
 process.env.WS_GATEWAY_HEALTH_URL ??= `http://localhost:${process.env.WS_PORT ?? 6300}/healthz`;
 const API_PORT = Number(process.env.API_PORT ?? 6200);
 const RESET = process.argv.includes('--reset');
